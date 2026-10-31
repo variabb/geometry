@@ -1,5 +1,8 @@
 from PyQt6.QtWidgets import QWidget
 from PyQt6.QtGui import QPainter, QPen, QColor
+from curves import create_descartes_curve
+from curve_calculations import tangent_and_normal
+from PyQt6.QtCore import Qt
 
 from transformations import (
     identity_matrix,
@@ -26,6 +29,14 @@ class DrawingArea(QWidget):
         self.model_parts = create_model(
             self.model_parameters
         )
+        self.mode = "model"
+
+        self.curve_a = 2.0
+        self.curve_parts = create_descartes_curve(self.curve_a)
+        self.curve_t = 0.5
+        self.show_tangent = False
+        self.show_normal = False
+        self.show_asymptote = False
         self.setMinimumSize(700, 650)
 
 
@@ -40,6 +51,26 @@ class DrawingArea(QWidget):
         self.model_parts = parts
         self.update()
 
+    def set_mode(self, mode):
+        self.mode = mode
+        self.reset_transformations()
+        self.reset_zoom()
+        self.update()
+
+    def set_curve_parameter(self, a):
+        self.curve_a = a
+        self.curve_parts = create_descartes_curve(a)
+        self.update()
+
+    def set_curve_lines(self, t, show_tangent, show_normal):
+        self.curve_t = t
+        self.show_tangent = show_tangent
+        self.show_normal = show_normal
+        self.update()
+
+    def set_show_asymptote(self, show):
+        self.show_asymptote = show
+        self.update()
     # =====================================================
     # МАТРИЦІ
     # =====================================================
@@ -264,9 +295,129 @@ class DrawingArea(QWidget):
                     x2, y2
                 )
 
+    def draw_curve(self, painter):
+        pen = QPen(QColor("#2563eb"))
+        pen.setWidth(2)
+        painter.setPen(pen)
+
+        for part in self.curve_parts:
+            for i in range(len(part) - 1):
+                p1 = transform_point(
+                    part[i], self.model_matrix
+                )
+                p2 = transform_point(
+                    part[i + 1], self.model_matrix
+                )
+
+                if p1 is None or p2 is None:
+                    continue
+
+                x1, y1 = self.to_screen(*p1)
+                x2, y2 = self.to_screen(*p2)
+
+                painter.drawLine(x1, y1, x2, y2)
+
+    def draw_tangent_normal(self, painter):
+        result = tangent_and_normal(
+            self.curve_t,
+            self.curve_a
+        )
+
+        if result is None:
+            return
+
+        px, py = result["point"]
+        tx, ty = result["tangent"]
+        nx, ny = result["normal"]
+
+        # Довжина відрізків у математичних одиницях
+        line_length = 15
+
+        def draw_line(direction, color):
+            dx, dy = direction
+
+            p1 = (
+                px - dx * line_length,
+                py - dy * line_length
+            )
+
+            p2 = (
+                px + dx * line_length,
+                py + dy * line_length
+            )
+
+            painter.setPen(QPen(QColor(color), 2))
+
+            p1 = transform_point(p1, self.model_matrix)
+            p2 = transform_point(p2, self.model_matrix)
+
+            if p1 is None or p2 is None:
+                return
+
+            x1, y1 = self.to_screen(*p1)
+            x2, y2 = self.to_screen(*p2)
+
+            painter.drawLine(x1, y1, x2, y2)
+
+        if self.show_tangent:
+            draw_line((tx, ty), "#e63946")
+
+        if self.show_normal:
+            draw_line((nx, ny), "#16a34a")
+
+        # Позначаємо вибрану точку
+        if self.show_tangent or self.show_normal:
+            point = transform_point(
+                (px, py),
+                self.model_matrix
+            )
+
+            if point is None:
+                return
+
+            x, y = self.to_screen(*point)
+
+    def draw_asymptote(self, painter):
+        if not self.show_asymptote:
+            return
+
+        a = self.curve_a
+
+        # Дві точки прямої y = -x - a
+        x1 = -20
+        x2 = 20
+
+        y1 = -x1 - a
+        y2 = -x2 - a
+
+        painter.setPen(
+            QPen(
+                QColor("#9333ea"),
+                2,
+                Qt.PenStyle.DashLine
+            )
+        )
+
+        p1 = transform_point(
+            (x1, y1),
+            self.model_matrix
+        )
+
+        p2 = transform_point(
+            (x2, y2),
+            self.model_matrix
+        )
+
+        if p1 is None or p2 is None:
+            return
+
+        sx1, sy1 = self.to_screen(*p1)
+        sx2, sy2 = self.to_screen(*p2)
+
+        painter.drawLine(sx1, sy1, sx2, sy2)
+        painter.drawLine(sx1, sy1, sx2, sy2)
 
     def paintEvent(self, event):
-
         painter = QPainter(self)
 
         painter.setRenderHint(
@@ -280,7 +431,16 @@ class DrawingArea(QWidget):
 
         self.draw_grid(painter)
         self.draw_axes(painter)
-        self.draw_model(painter)
+
+        if self.mode == "model":
+            self.draw_model(painter)
+
+
+
+        elif self.mode == "curve":
+            self.draw_curve(painter)
+            self.draw_asymptote(painter)
+            self.draw_tangent_normal(painter)
 
     # =====================================================
     # МАСШТАБУВАННЯ ПЕРЕГЛЯДУ
