@@ -6,7 +6,12 @@ from curves import create_descartes_curve
 from transformations import identity_matrix
 from geometry import create_model, DEFAULT_PARAMETERS
 
-class DrawingArea(GridRendererMixin, ShapeRendererMixin, QWidget):
+from contour_renderer import ContourRendererMixin
+from contour_geometry import create_contour
+from PyQt6.QtCore import pyqtSignal
+
+class DrawingArea(ContourRendererMixin, GridRendererMixin, ShapeRendererMixin, QWidget):
+    contour_edit_started = pyqtSignal()
 
     def __init__(self):
         super().__init__()
@@ -19,6 +24,11 @@ class DrawingArea(GridRendererMixin, ShapeRendererMixin, QWidget):
         self.model_parameters = DEFAULT_PARAMETERS.copy()
         self.model_parts = create_model(self.model_parameters)
         self.mode = 'model'
+        self.contour_points, self.contour_segments = create_contour()
+        self.contour_tension = 1.0
+        self.contour_steps = 60
+        self.show_polygon = True
+        self.drag_index = None
         self.curve_a = 2.0
         self.curve_parts = create_descartes_curve(self.curve_a)
         self.curve_t = 0.5
@@ -82,6 +92,8 @@ class DrawingArea(GridRendererMixin, ShapeRendererMixin, QWidget):
             self.draw_curve(painter)
             self.draw_asymptote(painter)
             self.draw_tangent_normal(painter)
+        elif self.mode == 'contour':
+            self.draw_contour(painter)
 
     def zoom_in(self):
         self.scale = min(self.scale * 1.15, self.max_scale)
