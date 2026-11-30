@@ -2,10 +2,12 @@ from PyQt6.QtCore import Qt, QPointF
 from PyQt6.QtGui import QPen, QColor
 from contour_geometry import cubic_point
 from transformations import transform_point
+from contour_smoothness import move_point, smooth_control_point
 
 class ContourRendererMixin:
     def contour_screen(self, point):
-        return QPointF(*self.to_screen(*transform_point(point,self.model_matrix)))
+        x,y = transform_point(point,self.model_matrix)
+        return QPointF(self.width()/2+x*self.scale,self.height()/2-y*self.scale)
 
     def draw_contour(self,painter):
         for segment in self.contour_segments:
@@ -23,8 +25,11 @@ class ContourRendererMixin:
         if self.show_polygon:
             painter.setPen(QPen(QColor('#15803d'),1))
             painter.setBrush(QColor('#22c55e'))
-            for point in self.contour_points:
-                painter.drawEllipse(self.contour_screen(point),4,4)
+            for i,point in enumerate(self.contour_points):
+                color = "#dc2626" if i in self.smooth_nodes else "#f59e0b" if i in self.contour_nodes else "#22c55e"
+                painter.setPen(QPen(QColor(color),1))
+                painter.setBrush(QColor(color))
+                painter.drawEllipse(self.contour_screen(point),5 if i in self.contour_nodes else 4,5 if i in self.contour_nodes else 4)
             painter.setBrush(Qt.BrushStyle.NoBrush)
 
     def mousePressEvent(self,event):
@@ -45,7 +50,8 @@ class ContourRendererMixin:
             x = (p.x()-self.width()/2)/self.scale-self.model_matrix[2][0]
             y = (self.height()/2-p.y())/self.scale-self.model_matrix[2][1]
             m = self.model_matrix
-            self.contour_points[self.drag_index] = (x*m[0][0]+y*m[0][1],x*m[1][0]+y*m[1][1])
+            position = (x*m[0][0]+y*m[0][1],x*m[1][0]+y*m[1][1])
+            move_point(self.contour_points,self.contour_nodes,self.smooth_nodes,self.drag_index,position)
             self.update()
             event.accept()
             return
@@ -54,3 +60,20 @@ class ContourRendererMixin:
     def mouseReleaseEvent(self,event):
         self.drag_index = None
         super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self,event):
+        if self.mode == 'contour' and self.show_polygon and event.button() == Qt.MouseButton.LeftButton:
+            node = min(self.contour_nodes,key=lambda i:(self.contour_screen(self.contour_points[i])-event.position()).manhattanLength())
+            if (self.contour_screen(self.contour_points[node])-event.position()).manhattanLength() <= 12:
+                self.contour_edit_started.emit()
+                self.drag_index = None
+                if node in self.smooth_nodes:
+                    self.smooth_nodes.remove(node)
+                else:
+                    self.smooth_nodes.add(node)
+                    a,b = self.contour_nodes[node]
+                    self.contour_points[b] = smooth_control_point(self.contour_points[node],self.contour_points[a])
+                self.update()
+                event.accept()
+                return
+        super().mouseDoubleClickEvent(event)

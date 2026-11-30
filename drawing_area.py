@@ -8,9 +8,14 @@ from geometry import create_model, DEFAULT_PARAMETERS
 
 from contour_renderer import ContourRendererMixin
 from contour_geometry import create_contour
+from contour_smoothness import find_nodes, initial_smooth_nodes, enforce_smoothness
 from PyQt6.QtCore import pyqtSignal
 
-class DrawingArea(ContourRendererMixin, GridRendererMixin, ShapeRendererMixin, QWidget):
+from body_renderer import BodyRendererMixin
+from geometry_3d import DEFAULT_BODY
+from transformations_3d import identity_3d
+
+class DrawingArea(BodyRendererMixin, ContourRendererMixin, GridRendererMixin, ShapeRendererMixin, QWidget):
     contour_edit_started = pyqtSignal()
 
     def __init__(self):
@@ -24,7 +29,13 @@ class DrawingArea(ContourRendererMixin, GridRendererMixin, ShapeRendererMixin, Q
         self.model_parameters = DEFAULT_PARAMETERS.copy()
         self.model_parts = create_model(self.model_parameters)
         self.mode = 'model'
+        self.body_parameters = DEFAULT_BODY
+        self.body_matrix = identity_3d()
+        self.body_alpha = 20.7
         self.contour_points, self.contour_segments = create_contour()
+        self.contour_nodes = find_nodes(self.contour_segments)
+        self.smooth_nodes = initial_smooth_nodes(self.contour_points, self.contour_nodes)
+        enforce_smoothness(self.contour_points, self.contour_nodes, self.smooth_nodes)
         self.contour_tension = 1.0
         self.contour_steps = 60
         self.show_polygon = True
@@ -84,6 +95,9 @@ class DrawingArea(ContourRendererMixin, GridRendererMixin, ShapeRendererMixin, Q
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), QColor('#ffffff'))
+        if self.mode == "body":
+            self.draw_body(painter)
+            return
         self.draw_grid(painter)
         self.draw_axes(painter)
         if self.mode == 'model':

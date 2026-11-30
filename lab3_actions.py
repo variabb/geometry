@@ -1,4 +1,5 @@
 from contour_geometry import create_contour, interpolate, target_contour
+from contour_smoothness import find_nodes, initial_smooth_nodes, enforce_smoothness
 from transformations import translation_matrix, rotation_matrix, multiply_matrices, identity_matrix
 
 class Lab3ActionsMixin:
@@ -12,6 +13,7 @@ class Lab3ActionsMixin:
     def start_contour_animation(self):
         self.morph_start = self.drawing_area.contour_points.copy()
         self.morph_end = target_contour(self.morph_start)
+        enforce_smoothness(self.morph_end,self.drawing_area.contour_nodes,self.drawing_area.smooth_nodes)
         self.morph_frame = 0
         self.contour_timer.start()
 
@@ -36,6 +38,9 @@ class Lab3ActionsMixin:
         self.contour_timer.stop()
         area = self.drawing_area
         area.contour_points,area.contour_segments = create_contour()
+        area.contour_nodes = find_nodes(area.contour_segments)
+        area.smooth_nodes = initial_smooth_nodes(area.contour_points,area.contour_nodes)
+        enforce_smoothness(area.contour_points,area.contour_nodes,area.smooth_nodes)
         area.drag_index = None
         if area.mode == 'contour':
             area.set_model_matrix(identity_matrix())
