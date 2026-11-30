@@ -17,7 +17,9 @@ from lab3_actions import Lab3ActionsMixin
 from lab5_panel import Lab5PanelMixin
 from lab5_actions import Lab5ActionsMixin
 
-class MainWindow(Lab5PanelMixin, Lab5ActionsMixin, Lab3PanelMixin, Lab3ActionsMixin, Lab1PanelMixin, Lab1ActionsMixin, Lab2PanelMixin, Lab2ActionsMixin, QMainWindow):
+from lab6_panel import Lab6PanelMixin
+
+class MainWindow(Lab6PanelMixin, Lab5PanelMixin, Lab5ActionsMixin, Lab3PanelMixin, Lab3ActionsMixin, Lab1PanelMixin, Lab1ActionsMixin, Lab2PanelMixin, Lab2ActionsMixin, QMainWindow):
 
     def __init__(self):
         super().__init__()
@@ -32,7 +34,7 @@ class MainWindow(Lab5PanelMixin, Lab5ActionsMixin, Lab3PanelMixin, Lab3ActionsMi
         panel = QWidget()
         self.panel_layout = QVBoxLayout(panel)
         self.lab_selector = QComboBox()
-        self.lab_selector.addItems(['ЛР №1 — Плоска деталь', 'ЛР №2 — Листок Декарта', 'ЛР №3–4 — Криволінійний контур', 'ЛР №5 — Проекціювання'])
+        self.lab_selector.addItems(['ЛР №1 — Плоска деталь', 'ЛР №2 — Листок Декарта', 'ЛР №3–4 — Криволінійний контур', 'ЛР №5 — Проекціювання', 'ЛР №6 — Поверхні'])
         self.panel_layout.addWidget(QLabel('Лабораторна робота:'))
         self.panel_layout.addWidget(self.lab_selector)
         scroll = QScrollArea()
@@ -68,6 +70,12 @@ class MainWindow(Lab5PanelMixin, Lab5ActionsMixin, Lab3PanelMixin, Lab3ActionsMi
         self.create_body_panel()
         self.panel_layout.addWidget(self.body_panel)
         self.body_panel.hide()
+        self.surface_timer = QTimer(self)
+        self.surface_timer.setInterval(40)
+        self.surface_timer.timeout.connect(self.animate_surface)
+        self.create_surface_panel()
+        self.panel_layout.addWidget(self.surface_panel)
+        self.surface_panel.hide()
         self.lab_selector.currentIndexChanged.connect(self.change_lab)
         self.update_curve_lines()
         reset_button = QPushButton('Скинути все')
@@ -86,16 +94,19 @@ class MainWindow(Lab5PanelMixin, Lab5ActionsMixin, Lab3PanelMixin, Lab3ActionsMi
     def change_lab(self, index):
         self.stop_animation()
         self.body_timer.stop()
+        self.surface_timer.stop()
         self.contour_timer.stop()
         self.lab1_tabs.setVisible(index == 0)
         self.curve_panel.setVisible(index == 1)
         self.contour_panel.setVisible(index == 2)
         self.body_panel.setVisible(index == 3)
+        self.surface_panel.setVisible(index == 4)
         self.drawing_area.drag_index = None
-        self.drawing_area.set_mode(['model','curve','contour','body'][index])
+        self.drawing_area.set_mode(['model','curve','contour','body','surface'][index])
 
     def reset_all(self):
         self.reset_body()
+        self.reset_surface()
         self.reset_contour()
         self.stop_animation()
         self.animation_direction = 1

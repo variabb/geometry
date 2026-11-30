@@ -15,7 +15,9 @@ from body_renderer import BodyRendererMixin
 from geometry_3d import DEFAULT_BODY
 from transformations_3d import identity_3d
 
-class DrawingArea(BodyRendererMixin, ContourRendererMixin, GridRendererMixin, ShapeRendererMixin, QWidget):
+from surface_renderer import SurfaceRendererMixin
+
+class DrawingArea(SurfaceRendererMixin, BodyRendererMixin, ContourRendererMixin, GridRendererMixin, ShapeRendererMixin, QWidget):
     contour_edit_started = pyqtSignal()
 
     def __init__(self):
@@ -32,6 +34,11 @@ class DrawingArea(BodyRendererMixin, ContourRendererMixin, GridRendererMixin, Sh
         self.body_parameters = DEFAULT_BODY
         self.body_matrix = identity_3d()
         self.body_alpha = 20.7
+        self.surface_R = 3
+        self.surface_step = 10
+        self.surface_matrix = identity_3d()
+        self.surface_uv = (0,0,0)
+        self.surface_show = True
         self.contour_points, self.contour_segments = create_contour()
         self.contour_nodes = find_nodes(self.contour_segments)
         self.smooth_nodes = initial_smooth_nodes(self.contour_points, self.contour_nodes)
@@ -95,6 +102,9 @@ class DrawingArea(BodyRendererMixin, ContourRendererMixin, GridRendererMixin, Sh
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), QColor('#ffffff'))
+        if self.mode == "surface":
+            self.draw_surface(painter)
+            return
         if self.mode == "body":
             self.draw_body(painter)
             return
